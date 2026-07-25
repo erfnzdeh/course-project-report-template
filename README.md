@@ -6,8 +6,8 @@ The generic LaTeX template for a **course project report**, taken from
 on TexReady. It is built on **XeLaTeX + XePersian**.
 
 I couldn't compile it locally on a current TeX Live, so this repository keeps
-the original template (first commit) and the fixes that make it build again
-(second commit). The problems and their fixes are documented below.
+the original template (first commit) and the fixes that make it build and
+render correctly again. The problems and their fixes are documented below.
 
 > **Compile with XeLaTeX, not pdfLaTeX** (it is a XePersian template).
 >
@@ -26,9 +26,9 @@ figures under `figs/`), so it builds out of the box on a current TeX Live
 ## Why it didn't compile, and how it was fixed
 
 The template was written for an older TeX Live and accumulated a few latent
-bugs. On a current distribution it failed to produce any output. This repo
-contains the original files (first commit) and the fixes (second commit). The
-problems and their fixes are below.
+bugs. On a current distribution it failed to produce any output, and once it
+did compile, the Persian text was shaped incorrectly. Problems 1–5 are build
+failures; problem 6 is a rendering bug in the bundled fonts.
 
 ### 1. Fatal — obsolete `xepersian` option (the main blocker)
 
@@ -130,6 +130,47 @@ never defined it (`! Undefined control sequence`).
 {Course Project Report Title}
 ```
 
+### 6. Silent — Persian text typeset as disconnected letters
+
+Once the document compiled, it still produced garbage: every Persian letter came
+out in its **isolated** form, so `دانشگاه صنعتی شریف` rendered roughly as
+`دائٹوگاه صئٹوعتی شریف`. A handful of letters were also swapped for unrelated
+glyphs — `ن` became `ۈ`. Nothing was reported in the log; the PDF just looked
+wrong.
+
+The cause is in the bundled fonts, not the document. The XB fonts ship **two**
+layout systems:
+
+- OpenType `GSUB`/`GPOS` — correct, with full `isol`/`init`/`medi`/`fina`/`rlig`
+  joining under the `arab` script
+- Apple's AAT `morx`/`feat`/`prop`/`just` — a legacy table that predates
+  Unicode Arabic input
+
+HarfBuzz, which XeTeX has used for shaping since 2017, applies `morx` *instead
+of* `GSUB` whenever a font provides it. So the correct OpenType joining was
+never reached: the AAT table did no joining and mis-substituted a few letters.
+This is why the template rendered fine on an older TeX Live (whose ICU layout
+engine used `GSUB`) and breaks on a current one.
+
+It is reproducible outside TeX, which is the quickest way to see it:
+
+```bash
+hb-shape "styles/fonts/XB Niloofar.ttf" "دانشگاه"
+# before: [...|u0634=3+1951|u06C8.liga=2+1375|...]   all isolated, noon mangled
+# after:  [...|uFEB8=3+1260|uFEE7=2+560|...]         medial sheen, initial noon
+```
+
+**Fix:** delete the vestigial AAT tables from the bundled fonts so HarfBuzz
+falls through to the OpenType tables. `tools/strip-aat-tables.py` does this and
+is idempotent, so it documents exactly what was changed:
+
+```bash
+python3 tools/strip-aat-tables.py     # needs fontTools
+```
+
+The glyph outlines and metrics are untouched — only the dead layout tables
+(plus the now-invalid `DSIG` signature) are removed.
+
 ---
 
 ## Result
@@ -137,8 +178,9 @@ never defined it (`! Undefined control sequence`).
 After the fixes, the template builds cleanly:
 
 - `latexmk -xelatex Seminar.tex` exits 0 with no errors
-- `bibtex` resolves all references
-- a complete PDF is produced
+- `bibtex` resolves all references, and the final pass reports no undefined
+  references or citations
+- a complete 19-page PDF is produced, with Persian text correctly joined
 
 ## Project layout
 
@@ -151,6 +193,7 @@ chapters/appendix.tex  Appendix
 bibs/                  Bibliography (.bib) and bibs.tex
 figs/                  Figures
 styles/                common.tex, custom.tex, fonts, packages, alg-fa.tex
+tools/                 Maintenance scripts (font repair)
 ```
 
 ## Getting started
