@@ -26,9 +26,10 @@ figures under `figs/`), so it builds out of the box on a current TeX Live
 ## Why it didn't compile, and how it was fixed
 
 The template was written for an older TeX Live and accumulated a few latent
-bugs. On a current distribution it failed to produce any output, and once it
-did compile, the Persian text was shaped incorrectly. Problems 1–5 are build
-failures; problem 6 is a rendering bug in the bundled fonts.
+bugs. On a current distribution it failed to produce any output, and once it did
+compile, the Persian text was shaped incorrectly. Problems 1–5 are build
+failures; problems 6 and 7 are bugs in the bundled font files that produce no
+error at all — a wrong-looking PDF and an unsearchable one.
 
 ### 1. Fatal — obsolete `xepersian` option (the main blocker)
 
@@ -138,38 +139,79 @@ out in its **isolated** form, so `دانشگاه صنعتی شریف` rendered r
 glyphs — `ن` became `ۈ`. Nothing was reported in the log; the PDF just looked
 wrong.
 
-The cause is in the bundled fonts, not the document. The XB fonts ship **two**
+The cause was the bundled font file, not the document. The XB fonts ship **two**
 layout systems:
 
-- OpenType `GSUB`/`GPOS` — correct, with full `isol`/`init`/`medi`/`fina`/`rlig`
-  joining under the `arab` script
-- Apple's AAT `morx`/`feat`/`prop`/`just` — a legacy table that predates
-  Unicode Arabic input
+- OpenType `GSUB`/`GPOS`, with full `isol`/`init`/`medi`/`fina`/`rlig` joining
+  under the `arab` script
+- Apple's AAT `morx`/`feat`/`prop`/`just`
 
 HarfBuzz, which XeTeX has used for shaping since 2017, applies `morx` *instead
-of* `GSUB` whenever a font provides it. So the correct OpenType joining was
-never reached: the AAT table did no joining and mis-substituted a few letters.
-This is why the template rendered fine on an older TeX Live (whose ICU layout
-engine used `GSUB`) and breaks on a current one.
+of* `GSUB` whenever a font provides it, so the AAT tables decide how the text is
+shaped. And in the copy this template shipped they were **stale**. That copy
+(internal name `XB Niloofar Sharif`) is a repackaging of the original
+`XB Niloofar` with a rebuilt glyph inventory — 903 glyphs instead of 923, in a
+different order — but its AAT tables were carried over byte for byte:
+
+| | original `XB Niloofar` | repackaged `XB Niloofar Sharif` |
+|---|---|---|
+| glyphs | 923 | 903 |
+| glyph 437 | `uniFEDC` | `u0646` |
+| `morx` table | 74772 B | 74772 B, *identical bytes* |
+
+`morx` addresses glyphs by numeric glyph ID, so every rule in that copied table
+pointed at the wrong glyph. Joining collapsed and a few letters were swapped
+outright. The OpenType tables were regenerated alongside the new glyph set and
+are perfectly fine — they just never got a chance to run. This is also why the
+template rendered correctly on an older TeX Live, whose ICU layout engine used
+`GSUB` and ignored `morx`.
 
 It is reproducible outside TeX, which is the quickest way to see it:
 
 ```bash
 hb-shape "styles/fonts/XB Niloofar.ttf" "دانشگاه"
-# before: [...|u0634=3+1951|u06C8.liga=2+1375|...]   all isolated, noon mangled
-# after:  [...|uFEB8=3+1260|uFEE7=2+560|...]         medial sheen, initial noon
+# broken copy: [...|u0634=3+1951|u06C8.liga=2+1375|...]  isolated, noon mangled
+# good copy:   [...|uniFEB8=3+1260|uniFEE7=2+560|...]    medial sheen, initial noon
 ```
 
-**Fix:** delete the vestigial AAT tables from the bundled fonts so HarfBuzz
-falls through to the OpenType tables. `tools/strip-aat-tables.py` does this and
-is idempotent, so it documents exactly what was changed:
+**Fix:** replace the repackaged font with the intact original. The four
+`XB Niloofar` files bundled here now come from
+[zarrabi/thesis-template](https://github.com/zarrabi/thesis-template), the
+thesis template this one descends from, whose copies never had the problem.
+`XB Kayhan Pook` was unaffected and is unchanged.
+
+(If you would rather keep the repackaged variant — it is what latex.sharif.edu
+distributes — deleting its `morx`, `feat`, `prop` and `just` tables works too,
+since that leaves the correct OpenType tables as the only option.)
+
+### 7. Silent — letters missing when the PDF is copied or searched
+
+With the text finally rendering correctly, the PDF still had a subtly broken
+text layer: copying a paragraph out of it, or searching it, silently dropped
+about 3% of the characters — including some of the most common letters in
+Persian (`ی`, `ه`, `گ`, `ک`).
+
+The XB fonts name their contextual variants with an underscore, as in
+`uniFB95_alt`. Under the Adobe glyph-naming convention an underscore separates
+the *components of a ligature*, so a reader parses that as "`uniFB95` followed
+by a glyph named `alt`", fails to resolve `alt`, and discards the whole name.
+Those glyphs then get no `ToUnicode` entry and the characters they carry cannot
+be recovered from the PDF. A *variant* is meant to use a period instead —
+`uniFB95.alt` — where everything after the first period is ignored when
+deriving the character.
+
+**Fix:** `tools/normalize-glyph-names.py` rewrites the underscore form to the
+period form, while leaving real ligature names such as
+`afii57415_uniFEDF_uniFED2` alone:
 
 ```bash
-python3 tools/strip-aat-tables.py     # needs fontTools
+python3 tools/normalize-glyph-names.py     # needs fontTools
 ```
 
-The glyph outlines and metrics are untouched — only the dead layout tables
-(plus the now-invalid `DSIG` signature) are removed.
+Only names change — outlines, metrics, glyph order and glyph IDs are all
+preserved, so the layout tables stay valid, and the script is idempotent. It
+brings the recoverable text in this document back from 13119 to 13530
+characters.
 
 ---
 
@@ -180,7 +222,38 @@ After the fixes, the template builds cleanly:
 - `latexmk -xelatex Seminar.tex` exits 0 with no errors
 - `bibtex` resolves all references, and the final pass reports no undefined
   references or citations
-- a complete 19-page PDF is produced, with Persian text correctly joined
+- a complete 19-page PDF is produced, with Persian text correctly joined and
+  fully recoverable by copy, search and screen readers
+
+Two smaller things were fixed along the way, both backported from the upstream
+thesis template:
+
+- `\labelitemi` was defined as `{$\small\bullet$}`. `\small` is not valid in
+  math mode, which produced 66 warnings per build; it is now
+  `{{\small\textbullet}}`.
+- The `xepersian` option spelling is no longer hardcoded — see below.
+
+---
+
+## Options
+
+Both are set in `Seminar.tex`.
+
+**Older xepersian.** The option was spelled `localise` before xepersian v26 and
+`localize` from v26 on. The template defaults to the new spelling; uncomment one
+line to build against an older installation:
+
+```latex
+\newif\ifnewXePer \newXePertrue
+%\newXePerfalse  % برای استفاده از نسخه قدیمی زی‌پرشین این خط را فعال کنید
+```
+
+**Sharif typeface.** The official Sharif 1.3 font is bundled as an alternative
+to XB Niloofar. Uncomment the line after `\begin{document}`:
+
+```latex
+%\shariffont
+```
 
 ## Project layout
 
@@ -193,7 +266,7 @@ chapters/appendix.tex  Appendix
 bibs/                  Bibliography (.bib) and bibs.tex
 figs/                  Figures
 styles/                common.tex, custom.tex, fonts, packages, alg-fa.tex
-tools/                 Maintenance scripts (font repair)
+tools/                 Font maintenance script
 ```
 
 ## Getting started

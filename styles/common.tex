@@ -16,7 +16,15 @@
 
 \usepackage{algorithmicx,algorithm}
 
-\usepackage[localize=on,extrafootnotefeatures]{xepersian}
+% xepersian v26 renamed the option `localise' to `localize'. The switch is
+% declared in Seminar.tex; set \newXePerfalse there to build against an older
+% xepersian.
+\ifnewXePer
+  \usepackage[localize=on,extrafootnotefeatures]{xepersian}
+\else
+  \usepackage[localise=on,extrafootnotefeatures]{xepersian}
+\fi
+
 \usepackage[noend]{algpseudocode}
 \input{styles/alg-fa}
 
@@ -63,11 +71,31 @@ Path=styles/fonts/
 ]{XB Kayhan Pook}
 
 
+% -------------------- Sharif Font --------------------
+% Optional: the official Sharif 1.3 typeface. Activate with \shariffont in
+% Seminar.tex. The scale matches the x-height of XB Niloofar above.
+
+\newcommand{\shariffont}{%
+\settextfont[
+Scale=1.5,
+Extension=.ttf,
+Path=styles/fonts/,
+BoldFont=Sharif1.3-SemiBold
+]{Sharif1.3-Regular}%
+\setdigitfont[
+Scale=1.5,
+Extension=.ttf,
+Path=styles/fonts/,
+BoldFont=Sharif1.3-SemiBold
+]{Sharif1.3-Regular}%
+}
+
+
 % -------------------- Styles --------------------
 
 
 \SepMark{-}
-\renewcommand{\labelitemi}{$\small\bullet$}
+\renewcommand{\labelitemi}{{\small\textbullet}}
 
 
 
