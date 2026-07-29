@@ -91,6 +91,19 @@ BoldFont=Sharif1.3-SemiBold
 }
 
 
+% -------------------- Decimal Separator in Math --------------------
+% \setdigitfont above also sets the math digit font, which makes xepersian
+% swap the decimal point for U+066B ARABIC DECIMAL SEPARATOR inside $...$.
+% XB Niloofar draws U+066B as a full-height slanted stroke, so $47.6$ comes
+% out looking like ۴۷/۶. Keep the Persian digits but typeset the separator as
+% an ordinary period. \MathDecimalSeparator is a plain \def in
+% unicode-persianmath.sty, so this has to be redefined at the \def level.
+
+\makeatletter
+\def\MathDecimalSeparator{\decimalseparator@point}
+\makeatother
+
+
 % -------------------- Styles --------------------
 
 

@@ -28,8 +28,9 @@ figures under `figs/`), so it builds out of the box on a current TeX Live
 The template was written for an older TeX Live and accumulated a few latent
 bugs. On a current distribution it failed to produce any output, and once it did
 compile, the Persian text was shaped incorrectly. Problems 1–5 are build
-failures; problems 6 and 7 are bugs in the bundled font files that produce no
-error at all — a wrong-looking PDF and an unsearchable one.
+failures; problems 6–8 report nothing at all — two bugs in the bundled font
+files that give a wrong-looking PDF and an unsearchable one, and a localization
+rule that turns the decimal point in math into something that reads as a slash.
 
 ### 1. Fatal — obsolete `xepersian` option (the main blocker)
 
@@ -212,6 +213,59 @@ Only names change — outlines, metrics, glyph order and glyph IDs are all
 preserved, so the layout tables stay valid, and the script is idempotent. It
 brings the recoverable text in this document back from 13119 to 13530
 characters.
+
+### 8. Silent — the decimal point in math looks like a slash
+
+`$R = 47.6$` came out as `۴۷/۶`. The character typed is a period, but what is
+printed reads as a *ممیز*.
+
+Two things combine here. `\setdigitfont` sets the **math** digit font as well as
+the text one, and the default `mathdigits=automatic` therefore makes every
+`$...$` in a Persian document switch to Persian digits and replace the decimal
+point with **U+066B ARABIC DECIMAL SEPARATOR** (`٫`). The substitution is driven
+by a lookahead — `.` is made active with `\mathcode`.="8000` and swapped for
+`\MathDecimalSeparator` whenever the next token is a digit, `\dot` or
+`\overline`. That much is deliberate localization.
+
+The second half is the font. `XB Niloofar` draws U+066B as a full-height slanted
+stroke rather than a raised comma, so the localized separator is visually a
+slash:
+
+| glyph | advance | bounding box (units/em = 2048) |
+|---|---|---|
+| `period` | 565 | (100, 82) – (315, 297) |
+| `uni066B` | 517 | (−105, −347) – (517, 975) |
+| `slash` | 614 | (65, −288) – (553, 1399) |
+
+**Fix:** keep the Persian digits but typeset the separator as an ordinary
+period. `\MathDecimalSeparator` is a plain `\def` in `unicode-persianmath.sty`,
+so it has to be redefined at the `\def` level (`styles/common.tex`):
+
+```latex
+\makeatletter
+\def\MathDecimalSeparator{\decimalseparator@point}
+\makeatother
+```
+
+`\decimalseparator@point` is xepersian's own `\mathchardef` for the default
+period, so this restores exactly the stock behaviour. It applies everywhere —
+inline and display math, fractions, superscripts and subscripts — survives
+`\shariffont` (which calls `\setdigitfont` again), and leaves `\SepMark{-}`
+section numbering and cross-references alone.
+
+Two alternatives, if you would rather not patch the styles:
+
+- per number, brace the point so the lookahead does not fire: `$R = 47{.}6$`
+- for Latin digits in math throughout (`47.6` rather than `۴۷.۶`), load
+  xepersian with `mathdigits=default`; `\persiandecimalseparator` is then never
+  defined and the point is left alone as a side effect
+
+**Unrelated but worth knowing:** a decimal written in ordinary text rather than
+in math has its two halves swapped, with nothing reported in the log — `47.6`
+prints as `۶.۴۷` and `3.14` as `۱۴.۳`. `bidi` puts `.` and `-` in a separator
+character class and injects a U+200F RIGHT-TO-LEFT MARK before a following
+digit, which is what makes Persian `۲-۳` section numbering come out in the right
+order but reverses genuine decimals. Write them as `$47.6$` or `\lr{47.6}`.
 
 ---
 
