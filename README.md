@@ -1,5 +1,7 @@
 # Course Project Report Template (Sharif / TexReady)
 
+![language](https://img.shields.io/badge/language-LaTeX-008080?logo=latex&logoColor=white) ![engine](https://img.shields.io/badge/engine-XePersian-008080) ![TeX Live](https://img.shields.io/badge/TeX_Live-2025+-blue)
+
 The generic LaTeX template for a **course project report**, taken from
 [latex.sharif.edu](https://latex.sharif.edu/). It was created by the
 **TexReady Group** for Computer Science students and was originally published
